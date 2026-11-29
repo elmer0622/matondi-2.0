@@ -79,7 +79,7 @@ export default function App() {
   const [gastosRuta, setGastosRuta] = useState([]);
   const [nuevoGasto, setNuevoGasto] = useState({ 
     rutaNombre: 'Ruta Atlántico R1', 
-    empleado: '', 
+    empleado: 'José Arteta Repartidor', 
     tipo: 'COMBUSTIBLE', 
     valor: '', 
     concepto: '', 
@@ -318,6 +318,7 @@ export default function App() {
     const nuevoCargueRegistro = {
       id: `CARG-${Date.now()}`,
       fecha: new Date().toLocaleDateString(),
+      despachadoPor: usuarioActual?.nombre || 'Administrador Principal',
       repartidorId: cargueForm.repartidorId,
       repartidorNombre: rep.nombre,
       rutaNombre: rutaObj.nombre,
@@ -330,6 +331,7 @@ export default function App() {
         const cargadas = Number(item.cantidadCargadas) || 0;
         const regresadas = Number(item.cantidadRegresadas) || 0;
         const totalSalida = Math.max(0, cargadas - regresadas);
+        const precioUnit = Number(item.precioUnitario) || (p ? p.precio : 0);
         return {
           prodId: item.prodId,
           prodNombre: p ? p.nombre : 'Producto',
@@ -338,14 +340,14 @@ export default function App() {
           cantidadRegresadas: regresadas,
           totalSalida: totalSalida,
           cantidadActual: totalSalida,
-          precioUnitario: Number(item.precioUnitario) || (p ? p.precio : 0)
+          precioUnitario: precioUnit,
+          valorLiquidado: totalSalida * precioUnit
         };
       })
     };
 
     setCarguesDiarios([...carguesDiarios, nuevoCargueRegistro]);
     
-    // Limpieza automática de variables del formulario de cargue
     setCargueForm({
       repartidorId: usuariosSistema.find(u => u.rol === 'Repartidor')?.id || usuariosSistema[0].id,
       rutaNombre: rutas.find(r => r.estado === 'Activa')?.nombre || '',
@@ -362,7 +364,7 @@ export default function App() {
 
   const registrarGastoRuta = () => {
     if (!nuevoGasto.valor || !nuevoGasto.concepto || !nuevoGasto.empleado || !nuevoGasto.rutaNombre) {
-      return alert('Diligencia la ruta, el empleado, el valor y el concepto del gasto');
+      return alert('Diligencia la ruta, el vendedor/empleado, el valor y el concepto del gasto');
     }
     const gasto = {
       id: `GAST-${Date.now()}`,
@@ -375,7 +377,14 @@ export default function App() {
       metodo: nuevoGasto.metodo
     };
     setGastosRuta([...gastosRuta, gasto]);
-    setNuevoGasto({ rutaNombre: rutas[0]?.nombre || '', empleado: '', tipo: 'COMBUSTIBLE', valor: '', concepto: '', metodo: 'EFECTIVO' });
+    setNuevoGasto({ 
+      rutaNombre: rutas.find(r => r.estado === 'Activa')?.nombre || '', 
+      empleado: usuariosSistema.find(u => u.rol === 'Repartidor')?.nombre || '', 
+      tipo: 'COMBUSTIBLE', 
+      valor: '', 
+      concepto: '', 
+      metodo: 'EFECTIVO' 
+    });
     alert('Gasto de ruta registrado y guardado en registros con éxito');
   };
 
@@ -493,11 +502,8 @@ export default function App() {
     XLSX.writeFile(wb, `Matondi_Liquidacion_Ruta_${new Date().toISOString().slice(0,10)}.xlsx`);
   };
 
-  // Balance en tiempo real superior
   const totalDineroRecaudadoGral = ventas.reduce((acc, v) => acc + v.total, 0);
   const totalCantidadVendidaGral = ventas.reduce((acc, v) => acc + v.cantidad, 0);
-
-  // Totalizador general de gastos de ruta
   const totalValorGastosRuta = gastosRuta.reduce((acc, g) => acc + g.valor, 0);
 
   const productosConsolidadosCierres = {};
@@ -526,6 +532,7 @@ export default function App() {
   const productosMovilDisponibles = cargueMovilActivo ? cargueMovilActivo.items.filter(i => i.cantidadActual > 0) : [];
 
   const rutaSeleccionadaEnCargue = rutas.find(r => r.nombre === cargueForm.rutaNombre);
+  const vendedoresDisponibles = usuariosSistema.filter(u => u.estado === 'Activo' && u.rol === 'Repartidor');
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 font-sans p-4 relative">
@@ -761,7 +768,7 @@ export default function App() {
                   </div>
                 )}
 
-                {/* CARGUE DESPACHO RUTA: POSICIONES INVERTIDAS (LISTADO COMPACTO A LA IZQUIERDA Y ASIGNACIÓN AMPLIA A LA DERECHA) */}
+                {/* CARGUE DESPACHO RUTA: POSICIONES INVERTIDAS */}
                 {pcSubTab === 'cargueview' && (
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                     
@@ -954,42 +961,56 @@ export default function App() {
                   </div>
                 )}
 
-                {/* MÓDULO DE INVENTARIO DE DESPACHOS */}
+                {/* MÓDULO DE INVENTARIO DE DESPACHOS: QUIEN HIZO EL DESPACHO, VALOR LIQUIDADO POR PRODUCTO Y LIQUIDACIÓN TOTAL */}
                 {pcSubTab === 'inventariodespachado' && (
                   <div className="space-y-4">
-                    <h3 className="text-sm font-bold text-amber-400">Módulo de Inventario de Despachos y Stock en Ruta</h3>
+                    <h3 className="text-sm font-bold text-amber-400">Módulo de Inventario de Despachos y Liquidación</h3>
                     <div className="bg-slate-900 p-5 rounded-xl border border-slate-800">
                       {carguesDiarios.length === 0 ? (
                         <p className="text-xs text-slate-400 py-8 text-center">El inventario de despachos se encuentra en blanco o fue cerrado.</p>
                       ) : (
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                          {carguesDiarios.map(c => (
-                            <div key={c.id} className="bg-slate-950 p-4 rounded-none border border-slate-800 space-y-3">
-                              <div className="flex justify-between items-center border-b border-slate-800 pb-2">
-                                <div>
-                                  <span className="font-bold text-amber-300">{c.repartidorNombre}</span>
-                                  <p className="text-[10px] text-slate-400">Fecha: {c.fecha}</p>
-                                </div>
-                                <span className="text-[10px] bg-sky-500/20 text-sky-400 px-2 py-0.5 rounded-none font-semibold">{c.rutaNombre}</span>
-                              </div>
-                              <div className="space-y-1.5 pt-1">
-                                <p className="text-[11px] font-bold text-slate-400">Listado de Bebidas Asignadas en Tiempo Real (Solo Lectura):</p>
-                                {c.items.map((it, idx) => (
-                                  <div key={idx} className="flex justify-between text-xs bg-slate-900 p-2.5 rounded-none border border-slate-800">
-                                    <span className="text-slate-200 font-medium">{it.prodNombre} ({it.presentacion}mL)</span>
-                                    <span className="font-bold text-amber-400">Stock Actual: {it.cantidadActual} / Salida Total: {it.totalSalida}</span>
+                          {carguesDiarios.map(c => {
+                            const liquidacionTotalDespacho = c.items.reduce((sum, item) => sum + (item.valorLiquidado || (item.totalSalida * item.precioUnitario)), 0);
+                            return (
+                              <div key={c.id} className="bg-slate-950 p-4 rounded-none border border-slate-800 space-y-3">
+                                <div className="flex justify-between items-start border-b border-slate-800 pb-2">
+                                  <div>
+                                    <span className="font-bold text-amber-300 block">{c.rutaNombre} — {c.repartidorNombre}</span>
+                                    <span className="text-[11px] text-sky-400 block">Despachado por: <strong>{c.despachadoPor}</strong></span>
+                                    <span className="text-[10px] text-slate-400">Fecha: {c.fecha}</span>
                                   </div>
-                                ))}
+                                  <span className="text-[10px] bg-emerald-500/20 text-emerald-400 px-2 py-0.5 rounded-none font-bold">Activo</span>
+                                </div>
+                                <div className="space-y-1.5 pt-1">
+                                  <p className="text-[11px] font-bold text-slate-400">Valor Liquidado por Producto:</p>
+                                  {c.items.map((it, idx) => {
+                                    const valProd = it.valorLiquidado || (it.totalSalida * it.precioUnitario);
+                                    return (
+                                      <div key={idx} className="flex justify-between items-center text-xs bg-slate-900 p-2.5 rounded-none border border-slate-800">
+                                        <div>
+                                          <span className="text-slate-200 font-medium block">{it.prodNombre} ({it.presentacion}mL)</span>
+                                          <span className="text-[10px] text-slate-400">Salida: {it.totalSalida} und × ${it.precioUnitario.toLocaleString()}</span>
+                                        </div>
+                                        <span className="font-bold text-emerald-400">${valProd.toLocaleString()} COP</span>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                                <div className="border-t border-slate-800 pt-2.5 flex justify-between items-center text-xs">
+                                  <span className="font-bold text-amber-300 uppercase">Liquidación Total Despacho:</span>
+                                  <strong className="text-sm font-black text-emerald-400">${liquidacionTotalDespacho.toLocaleString()} COP</strong>
+                                </div>
                               </div>
-                            </div>
-                          ))}
+                            );
+                          })}
                         </div>
                       )}
                     </div>
                   </div>
                 )}
 
-                {/* GASTOS DE RUTA */}
+                {/* GASTOS DE RUTA: LISTADO DE VENDEDORES PARA ELEGIR */}
                 {pcSubTab === 'gastos' && (
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                     <div className="bg-slate-900 p-5 rounded-xl border border-slate-800 space-y-4">
@@ -1009,13 +1030,17 @@ export default function App() {
                         </select>
                       </div>
                       <div>
-                        <label className="text-xs text-slate-400 block mb-1">Empleado que Recibe / Incurre</label>
-                        <input 
-                          type="text" 
+                        <label className="text-xs text-slate-400 block mb-1">Elegir Vendedor</label>
+                        <select 
                           value={nuevoGasto.empleado} 
                           onChange={e => setNuevoGasto({ ...nuevoGasto, empleado: e.target.value })} 
-                          className="w-full bg-slate-950 border border-slate-800 rounded p-2 text-xs text-slate-200" 
-                        />
+                          className="w-full bg-slate-950 border border-slate-800 rounded p-2 text-xs text-slate-200"
+                        >
+                          <option value="">-- Seleccionar Vendedor --</option>
+                          {vendedoresDisponibles.map(v => (
+                            <option key={v.id} value={v.nombre}>{v.nombre}</option>
+                          ))}
+                        </select>
                       </div>
                       <div>
                         <label className="text-xs text-slate-400 block mb-1">Tipo de Gasto</label>
@@ -1036,6 +1061,7 @@ export default function App() {
                           type="number" 
                           value={nuevoGasto.valor} 
                           onChange={e => setNuevoGasto({ ...nuevoGasto, valor: e.target.value })} 
+                          placeholder="25000" 
                           className="w-full bg-slate-950 border border-slate-800 rounded p-2 text-xs text-slate-200" 
                         />
                       </div>
@@ -1045,6 +1071,7 @@ export default function App() {
                           type="text" 
                           value={nuevoGasto.concepto} 
                           onChange={e => setNuevoGasto({ ...nuevoGasto, concepto: e.target.value })} 
+                          placeholder="Ej. Tanqueo ruta norte" 
                           className="w-full bg-slate-950 border border-slate-800 rounded p-2 text-xs text-slate-200" 
                         />
                       </div>
@@ -1069,7 +1096,7 @@ export default function App() {
                               <tr>
                                 <th className="p-3">Fecha</th>
                                 <th className="p-3">Ruta</th>
-                                <th className="p-3">Empleado</th>
+                                <th className="p-3">Vendedor</th>
                                 <th className="p-3">Tipo / Concepto</th>
                                 <th className="p-3 text-right">Valor</th>
                               </tr>
