@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { 
-  Users, MapPin, Truck, ShoppingCart, Database, FileSpreadsheet, 
-  Shield, Send, Plus, Package, UserCheck, Lock, BarChart3, RotateCcw, ClipboardList, Compass, X, History, Trash2, Edit3, CheckCircle, Eye, FileText, Map, LogOut, Layers 
+  Users, Truck, ShoppingCart, Database, FileSpreadsheet, 
+  Shield, Send, Plus, Package, UserCheck, Lock, BarChart3, RotateCcw, ClipboardList, Compass, X, History, Trash2, Edit3, Eye, FileText, Map, LogOut 
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 
@@ -61,12 +61,11 @@ export default function App() {
   ]);
   const [nuevoProd, setNuevoProd] = useState({ nombre: '', presentacion: '1000', precio: '' });
 
-  // Cargues Diarios / Despachos (Con formulario reiniciable)
+  // Cargues Diarios / Despachos (Sin variable combustible)
   const [carguesDiarios, setCarguesDiarios] = useState([]);
   const [cargueForm, setCargueForm] = useState({
     repartidorId: 'USR-02',
     rutaNombre: 'Ruta Atlántico R1',
-    combustible: '',
     dineroBase: '',
     dineroManana: '',
     dineroTarde: '',
@@ -100,11 +99,6 @@ export default function App() {
   const [metodoPago, setMetodoPago] = useState('Efectivo');
   const [motivoNoVenta, setMotivoNoVenta] = useState('');
 
-  // Filtros
-  const [filtroMunicipio, setFiltroMunicipio] = useState('');
-  const [filtroRepartidor, setFiltroRepartidor] = useState('');
-  const [filtroZona, setFiltroZona] = useState('');
-
   const sanitizeStr = (str) => String(str).replace(/[<>]/g, '');
 
   const handleLogin = (e) => {
@@ -113,7 +107,7 @@ export default function App() {
     let found = usuariosSistema.find(u => u.email.toLowerCase() === emailTrim);
     
     if (emailTrim === 'admin@matondi.com' && loginPass !== 'elmer0585') {
-      return alert('Contraseña de administrador incorrecta (clave: elmer0585).');
+      return alert('Contraseña de administrador incorrecta.');
     }
 
     if (!found) {
@@ -312,7 +306,6 @@ export default function App() {
     setCargueForm({ ...cargueForm, items: nuevosItems });
   };
 
-  // Función para registrar el despacho y LIMPIAR automáticamente todas las variables para un nuevo registro
   const registrarCargueDia = () => {
     const rep = usuariosSistema.find(u => u.id === cargueForm.repartidorId);
     if (!rep) return alert('Selecciona un repartidor válido');
@@ -329,7 +322,6 @@ export default function App() {
       repartidorNombre: rep.nombre,
       rutaNombre: rutaObj.nombre,
       municipiosAsignados: [...rutaObj.municipios],
-      combustible: Number(cargueForm.combustible) || 0,
       dineroBase: Number(cargueForm.dineroBase) || 0,
       dineroManana: Number(cargueForm.dineroManana) || 0,
       dineroTarde: Number(cargueForm.dineroTarde) || 0,
@@ -337,7 +329,7 @@ export default function App() {
         const p = productos.find(prod => prod.id === item.prodId);
         const cargadas = Number(item.cantidadCargadas) || 0;
         const regresadas = Number(item.cantidadRegresadas) || 0;
-        const totalSalida = cargadas - regresadas;
+        const totalSalida = Math.max(0, cargadas - regresadas);
         return {
           prodId: item.prodId,
           prodNombre: p ? p.nombre : 'Producto',
@@ -353,11 +345,10 @@ export default function App() {
 
     setCarguesDiarios([...carguesDiarios, nuevoCargueRegistro]);
     
-    // LIMPIEZA AUTOMÁTICA DE TODAS LAS VARIABLES DEL FORMULARIO DE CARGUE
+    // Limpieza automática de variables del formulario de cargue
     setCargueForm({
       repartidorId: usuariosSistema.find(u => u.rol === 'Repartidor')?.id || usuariosSistema[0].id,
-      rutaNombre: rutas[0]?.nombre || '',
-      combustible: '',
+      rutaNombre: rutas.find(r => r.estado === 'Activa')?.nombre || '',
       dineroBase: '',
       dineroManana: '',
       dineroTarde: '',
@@ -366,11 +357,13 @@ export default function App() {
       ]
     });
 
-    alert('¡Despacho registrado con éxito! Todos los campos han sido limpiados para un nuevo registro.');
+    alert('¡Despacho de ruta asignado con éxito! Todos los campos han quedado en blanco para un nuevo registro.');
   };
 
   const registrarGastoRuta = () => {
-    if (!nuevoGasto.valor || !nuevoGasto.concepto || !nuevoGasto.empleado) return alert('Diligencia la ruta, el empleado, el valor y el concepto del gasto');
+    if (!nuevoGasto.valor || !nuevoGasto.concepto || !nuevoGasto.empleado || !nuevoGasto.rutaNombre) {
+      return alert('Diligencia la ruta, el empleado, el valor y el concepto del gasto');
+    }
     const gasto = {
       id: `GAST-${Date.now()}`,
       fecha: new Date().toLocaleDateString(),
@@ -500,14 +493,13 @@ export default function App() {
     XLSX.writeFile(wb, `Matondi_Liquidacion_Ruta_${new Date().toISOString().slice(0,10)}.xlsx`);
   };
 
-  // Balance en tiempo real superior (más grande)
+  // Balance en tiempo real superior
   const totalDineroRecaudadoGral = ventas.reduce((acc, v) => acc + v.total, 0);
   const totalCantidadVendidaGral = ventas.reduce((acc, v) => acc + v.cantidad, 0);
 
-  // Totalizador de gastos de ruta
+  // Totalizador general de gastos de ruta
   const totalValorGastosRuta = gastosRuta.reduce((acc, g) => acc + g.valor, 0);
 
-  // Consolidado por productos de los cierres enviados por los repartidores
   const productosConsolidadosCierres = {};
   cierresEnviadosMovil.forEach(cierre => {
     cierre.ventas.forEach(v => {
@@ -528,22 +520,17 @@ export default function App() {
   const sumatoriaCantidadCierres = listaProductosCierres.reduce((acc, item) => acc + item.cantidad, 0);
   const sumatoriaValorCierres = listaProductosCierres.reduce((acc, item) => acc + item.total, 0);
 
-  const ventasFiltradas = ventas.filter(v => {
-    const matchMun = filtroMunicipio ? v.municipio.toLowerCase().includes(filtroMunicipio.toLowerCase()) : true;
-    const matchRep = filtroRepartidor ? v.vendedorNombre.toLowerCase().includes(filtroRepartidor.toLowerCase()) : true;
-    const matchZona = filtroZona ? v.ruta.toLowerCase().includes(filtroZona.toLowerCase()) : true;
-    return matchMun && matchRep && matchZona;
-  });
-
   const cargueMovilActivo = mobileUser ? carguesDiarios.find(c => c.repartidorId === mobileUser.id || c.repartidorNombre.toLowerCase() === mobileUser.nombre.toLowerCase()) : null;
   const municipiosRutaMovil = cargueMovilActivo ? (rutas.find(r => r.nombre === cargueMovilActivo.rutaNombre)?.municipios || []) : [];
   const clientesFiltradosMovil = clientes.filter(c => municipioSel ? (c.municipio.toLowerCase() === municipioSel.toLowerCase() && municipiosRutaMovil.map(m => m.toLowerCase()).includes(c.municipio.toLowerCase())) : false);
   const productosMovilDisponibles = cargueMovilActivo ? cargueMovilActivo.items.filter(i => i.cantidadActual > 0) : [];
 
+  const rutaSeleccionadaEnCargue = rutas.find(r => r.nombre === cargueForm.rutaNombre);
+
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 font-sans p-4 relative">
       
-      {/* ENCABEZADO GENERAL FUSIONADO (NOMBRE ARRIBA Y CUADROS DE DATOS INTEGRADOS SIN TEXTO REDUNDANTE) */}
+      {/* ENCABEZADO GENERAL FUSIONADO */}
       <header className="max-w-7xl mx-auto flex flex-col lg:flex-row justify-between items-center bg-slate-900 border border-amber-900/40 p-4 rounded-xl mb-6 shadow-2xl relative gap-4">
         
         <div className="flex flex-col md:flex-row items-center gap-6 w-full lg:w-auto">
@@ -574,7 +561,6 @@ export default function App() {
           </div>
         </div>
 
-        {/* Botones de inicio estilo cuadrado Windows y botón de cerrar sesión pequeño en esquina */}
         <div className="flex items-center gap-3">
           <button 
             onClick={() => setActiveTab('pc')}
@@ -611,7 +597,7 @@ export default function App() {
                     <Lock className="w-6 h-6 text-amber-400" />
                   </div>
                   <h2 className="text-lg font-bold text-amber-400">Acceso al Sistema ERP</h2>
-                  <p className="text-xs text-slate-400">Ingresa tus credenciales de administrador (clave: elmer0585).</p>
+                  <p className="text-xs text-slate-400">Ingresa tus credenciales de administrador.</p>
                 </div>
                 <form onSubmit={handleLogin} className="space-y-4">
                   <div>
@@ -775,173 +761,42 @@ export default function App() {
                   </div>
                 )}
 
-                {/* CARGUE DESPACHO RUTA (Limpia variables automáticamente al generar) */}
+                {/* CARGUE DESPACHO RUTA: POSICIONES INVERTIDAS (LISTADO COMPACTO A LA IZQUIERDA Y ASIGNACIÓN AMPLIA A LA DERECHA) */}
                 {pcSubTab === 'cargueview' && (
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                    <div className="bg-slate-900 p-5 rounded-xl border border-slate-800 space-y-4">
-                      <h3 className="text-sm font-bold text-amber-400 flex items-center gap-2">
-                        <ClipboardList className="w-4 h-4" /> Asignación de Despacho (Formato Oficial)
+                    
+                    {/* LADO CONTRARIO (IZQUIERDA - COMPACTO EN LETRA PEQUEÑA) */}
+                    <div className="md:col-span-1 bg-slate-900 p-4 rounded-xl border border-slate-800 space-y-3">
+                      <h3 className="text-xs font-bold text-amber-400 uppercase tracking-wider border-b border-slate-800 pb-2">
+                        Despachos Registrados en Ruta
                       </h3>
-                      <div>
-                        <label className="text-xs text-slate-400 block mb-1">Responsable (Repartidor)</label>
-                        <select 
-                          value={cargueForm.repartidorId} 
-                          onChange={e => setCargueForm({ ...cargueForm, repartidorId: e.target.value })} 
-                          className="w-full bg-slate-950 border border-slate-800 rounded p-2 text-xs text-slate-200"
-                        >
-                          {usuariosSistema.filter(u => u.estado === 'Activo').map(r => (
-                            <option key={r.id} value={r.id}>{r.nombre} ({r.rol})</option>
-                          ))}
-                        </select>
-                      </div>
-                      <div>
-                        <label className="text-xs text-slate-400 block mb-1">Seleccionar Ruta</label>
-                        <select 
-                          value={cargueForm.rutaNombre}
-                          onChange={e => setCargueForm({ ...cargueForm, rutaNombre: e.target.value })}
-                          className="w-full bg-slate-950 border border-slate-800 rounded p-2 text-xs text-slate-200"
-                        >
-                          {rutas.filter(r => r.estado === 'Activa').map(rt => (
-                            <option key={rt.id} value={rt.nombre}>{rt.nombre} ({rt.municipios?.join(', ')})</option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-2">
-                        <div>
-                          <label className="text-xs text-slate-400 block mb-1">Base ($)</label>
-                          <input 
-                            type="number" 
-                            value={cargueForm.dineroBase} 
-                            onChange={e => setCargueForm({ ...cargueForm, dineroBase: e.target.value })} 
-                            className="w-full bg-slate-950 border border-slate-800 rounded p-2 text-xs text-slate-200" 
-                          />
-                        </div>
-                        <div>
-                          <label className="text-xs text-slate-400 block mb-1">Combustible ($)</label>
-                          <input 
-                            type="number" 
-                            value={cargueForm.combustible} 
-                            onChange={e => setCargueForm({ ...cargueForm, combustible: e.target.value })} 
-                            className="w-full bg-slate-950 border border-slate-800 rounded p-2 text-xs text-slate-200" 
-                          />
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-2">
-                        <div>
-                          <label className="text-xs text-slate-400 block mb-1">Dinero Mañana</label>
-                          <input 
-                            type="number" 
-                            value={cargueForm.dineroManana} 
-                            onChange={e => setCargueForm({ ...cargueForm, dineroManana: e.target.value })} 
-                            className="w-full bg-slate-950 border border-slate-800 rounded p-2 text-xs text-slate-200" 
-                          />
-                        </div>
-                        <div>
-                          <label className="text-xs text-slate-400 block mb-1">Dinero Tarde</label>
-                          <input 
-                            type="number" 
-                            value={cargueForm.dineroTarde} 
-                            onChange={e => setCargueForm({ ...cargueForm, dineroTarde: e.target.value })} 
-                            className="w-full bg-slate-950 border border-slate-800 rounded p-2 text-xs text-slate-200" 
-                          />
-                        </div>
-                      </div>
-
-                      <div className="border-t border-slate-800 pt-3 space-y-3">
-                        <div className="flex justify-between items-center">
-                          <label className="text-xs font-bold text-amber-300">Productos (Cargadas / Regresadas)</label>
-                          <button onClick={agregarItemCargueForm} className="text-[10px] bg-amber-600/30 text-amber-400 border border-amber-500/40 px-2 py-1 rounded-none font-semibold hover:bg-amber-600/50">
-                            + Ítem Producto
-                          </button>
-                        </div>
-
-                        {cargueForm.items.map((item, idx) => (
-                          <div key={idx} className="bg-slate-950 p-3 rounded-none border border-slate-800 space-y-2 relative">
-                            <div className="flex justify-between items-center">
-                              <select 
-                                value={item.prodId}
-                                onChange={e => actualizarItemCargueForm(idx, 'prodId', e.target.value)}
-                                className="w-[85%] bg-slate-900 border border-slate-800 rounded p-1.5 text-xs text-slate-200"
-                              >
-                                {productos.map(p => (
-                                  <option key={p.id} value={p.id}>{p.nombre} ({p.presentacion}mL)</option>
-                                ))}
-                              </select>
-                              {cargueForm.items.length > 1 && (
-                                <button onClick={() => eliminarItemCargueForm(idx)} className="text-red-400 hover:text-red-300 p-1">
-                                  <Trash2 className="w-4 h-4" />
-                                </button>
-                              )}
-                            </div>
-                            <div className="grid grid-cols-3 gap-2">
-                              <div>
-                                <label className="text-[10px] text-slate-400">Cargadas</label>
-                                <input 
-                                  type="number" 
-                                  min="0" 
-                                  value={item.cantidadCargadas} 
-                                  onChange={e => actualizarItemCargueForm(idx, 'cantidadCargadas', e.target.value)}
-                                  className="w-full bg-slate-900 border border-slate-800 rounded p-1.5 text-xs text-slate-200" 
-                                />
-                              </div>
-                              <div>
-                                <label className="text-[10px] text-slate-400">Regresadas</label>
-                                <input 
-                                  type="number" 
-                                  min="0" 
-                                  value={item.cantidadRegresadas} 
-                                  onChange={e => actualizarItemCargueForm(idx, 'cantidadRegresadas', e.target.value)}
-                                  className="w-full bg-slate-900 border border-slate-800 rounded p-1.5 text-xs text-slate-200" 
-                                />
-                              </div>
-                              <div>
-                                <label className="text-[10px] text-slate-400">Precio ($)</label>
-                                <input 
-                                  type="number" 
-                                  value={item.precioUnitario} 
-                                  onChange={e => actualizarItemCargueForm(idx, 'precioUnitario', e.target.value)}
-                                  className="w-full bg-slate-900 border border-slate-800 rounded p-1.5 text-xs text-slate-200" 
-                                />
-                              </div>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-
-                      <button onClick={registrarCargueDia} className="w-full bg-amber-600 hover:bg-amber-500 py-2.5 rounded-none text-xs font-bold text-white shadow-lg">
-                        Generar Despacho Oficial
-                      </button>
-                    </div>
-
-                    <div className="md:col-span-2 bg-slate-900 p-5 rounded-xl border border-slate-800 space-y-4">
-                      <h3 className="text-sm font-bold text-amber-400">Despachos Registrados en Ruta</h3>
                       <div className="overflow-x-auto">
                         {carguesDiarios.length === 0 ? (
-                          <p className="text-xs text-slate-400 py-8 text-center">No hay despachos activos en este momento.</p>
+                          <p className="text-[11px] text-slate-400 py-8 text-center">No hay despachos activos en este momento.</p>
                         ) : (
-                          <table className="w-full text-left text-xs text-slate-300">
-                            <thead className="bg-slate-950 text-slate-400 uppercase">
+                          <table className="w-full text-left text-[11px] text-slate-300">
+                            <thead className="bg-slate-950 text-slate-400 uppercase text-[10px]">
                               <tr>
-                                <th className="p-3">Fecha</th>
-                                <th className="p-3">Responsable</th>
-                                <th className="p-3">Ruta</th>
-                                <th className="p-3">Base / Combustible</th>
-                                <th className="p-3">Detalle Salida</th>
+                                <th className="p-2">Ruta / Resp.</th>
+                                <th className="p-2">Base</th>
+                                <th className="p-2">Salida</th>
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-800">
                               {carguesDiarios.map(c => (
-                                <tr key={c.id} className="hover:bg-slate-800/50">
-                                  <td className="p-3 text-slate-400">{c.fecha}</td>
-                                  <td className="p-3 font-medium text-amber-300">{c.repartidorNombre}</td>
-                                  <td className="p-3">{c.rutaNombre}</td>
-                                  <td className="p-3 text-emerald-400">Base: ${c.dineroBase.toLocaleString()}<br/>Comb: ${c.combustible.toLocaleString()}</td>
-                                  <td className="p-3">
+                                <tr key={c.id} className="hover:bg-slate-800/50 align-top">
+                                  <td className="p-2">
+                                    <span className="font-bold text-amber-300 block">{c.rutaNombre}</span>
+                                    <span className="text-[10px] text-slate-300 block">{c.repartidorNombre}</span>
+                                    <span className="text-[9px] text-slate-500">{c.fecha}</span>
+                                  </td>
+                                  <td className="p-2 text-emerald-400 font-semibold text-[10px]">
+                                    ${c.dineroBase.toLocaleString()}
+                                  </td>
+                                  <td className="p-2 space-y-0.5">
                                     {c.items.map((it, idx) => (
-                                      <div key={idx} className="text-[11px]">
-                                        {it.prodNombre}: <strong className="text-amber-400">{it.totalSalida} salidos</strong> (Carg: {it.cantidadCargadas}, Reg: {it.cantidadRegresadas})
+                                      <div key={idx} className="text-[10px] leading-tight">
+                                        <span className="text-slate-300">{it.prodNombre}:</span> <strong className="text-amber-400">{it.totalSalida}</strong> <span className="text-[9px] text-slate-500">({it.cantidadCargadas}-{it.cantidadRegresadas})</span>
                                       </div>
                                     ))}
                                   </td>
@@ -952,6 +807,150 @@ export default function App() {
                         )}
                       </div>
                     </div>
+
+                    {/* LADO DERECHO (AMPLIO PARA DIGITAR CÓMODAMENTE) */}
+                    <div className="md:col-span-2 bg-slate-900 p-6 rounded-xl border border-slate-800 space-y-5">
+                      <div className="flex justify-between items-center border-b border-slate-800 pb-3">
+                        <h3 className="text-base font-bold text-amber-400 flex items-center gap-2">
+                          <ClipboardList className="w-5 h-5" /> Asignación de Despacho a Ruta
+                        </h3>
+                        {rutaSeleccionadaEnCargue && (
+                          <span className="text-[11px] bg-amber-500/10 text-amber-300 border border-amber-500/30 px-2.5 py-1 rounded">
+                            Municipios: {rutaSeleccionadaEnCargue.municipios.join(', ')}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                          <label className="text-xs text-slate-400 block mb-1">Responsable (Repartidor)</label>
+                          <select 
+                            value={cargueForm.repartidorId} 
+                            onChange={e => setCargueForm({ ...cargueForm, repartidorId: e.target.value })} 
+                            className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-sm text-slate-200"
+                          >
+                            {usuariosSistema.filter(u => u.estado === 'Activo').map(r => (
+                              <option key={r.id} value={r.id}>{r.nombre} ({r.rol})</option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="text-xs text-slate-400 block mb-1">Seleccionar Ruta</label>
+                          <select 
+                            value={cargueForm.rutaNombre}
+                            onChange={e => setCargueForm({ ...cargueForm, rutaNombre: e.target.value })}
+                            className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-sm text-slate-200"
+                          >
+                            {rutas.filter(r => r.estado === 'Activa').map(rt => (
+                              <option key={rt.id} value={rt.nombre}>{rt.nombre}</option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div>
+                          <label className="text-xs text-slate-400 block mb-1">Base ($)</label>
+                          <input 
+                            type="number" 
+                            value={cargueForm.dineroBase} 
+                            onChange={e => setCargueForm({ ...cargueForm, dineroBase: e.target.value })} 
+                            className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-sm text-slate-200" 
+                          />
+                        </div>
+                        <div>
+                          <label className="text-xs text-slate-400 block mb-1">Dinero Mañana ($)</label>
+                          <input 
+                            type="number" 
+                            value={cargueForm.dineroManana} 
+                            onChange={e => setCargueForm({ ...cargueForm, dineroManana: e.target.value })} 
+                            className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-sm text-slate-200" 
+                          />
+                        </div>
+                        <div>
+                          <label className="text-xs text-slate-400 block mb-1">Dinero Tarde ($)</label>
+                          <input 
+                            type="number" 
+                            value={cargueForm.dineroTarde} 
+                            onChange={e => setCargueForm({ ...cargueForm, dineroTarde: e.target.value })} 
+                            className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-sm text-slate-200" 
+                          />
+                        </div>
+                      </div>
+
+                      <div className="border-t border-slate-800 pt-4 space-y-3">
+                        <div className="flex justify-between items-center">
+                          <label className="text-xs font-bold text-amber-300">Productos a Despachar (Cargadas / Regresadas)</label>
+                          <button onClick={agregarItemCargueForm} className="text-xs bg-amber-600/30 text-amber-400 border border-amber-500/40 px-3 py-1.5 rounded-none font-bold hover:bg-amber-600/50 flex items-center gap-1">
+                            <Plus className="w-3.5 h-3.5" /> Agregar Producto
+                          </button>
+                        </div>
+
+                        {cargueForm.items.map((item, idx) => {
+                          const salidaCalc = Math.max(0, (Number(item.cantidadCargadas) || 0) - (Number(item.cantidadRegresadas) || 0));
+                          return (
+                            <div key={idx} className="bg-slate-950 p-3.5 rounded-none border border-slate-800 grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+                              <div className="md:col-span-5">
+                                <label className="text-[11px] text-slate-400 block mb-1">Producto</label>
+                                <select 
+                                  value={item.prodId}
+                                  onChange={e => actualizarItemCargueForm(idx, 'prodId', e.target.value)}
+                                  className="w-full bg-slate-900 border border-slate-800 rounded p-2 text-xs text-slate-200"
+                                >
+                                  {productos.map(p => (
+                                    <option key={p.id} value={p.id}>{p.nombre} ({p.presentacion}mL)</option>
+                                  ))}
+                                </select>
+                              </div>
+                              <div className="md:col-span-2">
+                                <label className="text-[11px] text-slate-400 block mb-1">Cargadas</label>
+                                <input 
+                                  type="number" 
+                                  min="0" 
+                                  value={item.cantidadCargadas} 
+                                  onChange={e => actualizarItemCargueForm(idx, 'cantidadCargadas', e.target.value)}
+                                  className="w-full bg-slate-900 border border-slate-800 rounded p-2 text-xs text-slate-200" 
+                                />
+                              </div>
+                              <div className="md:col-span-2">
+                                <label className="text-[11px] text-slate-400 block mb-1">Regresadas</label>
+                                <input 
+                                  type="number" 
+                                  min="0" 
+                                  value={item.cantidadRegresadas} 
+                                  onChange={e => actualizarItemCargueForm(idx, 'cantidadRegresadas', e.target.value)}
+                                  className="w-full bg-slate-900 border border-slate-800 rounded p-2 text-xs text-slate-200" 
+                                />
+                              </div>
+                              <div className="md:col-span-2">
+                                <label className="text-[11px] text-slate-400 block mb-1">Precio ($)</label>
+                                <input 
+                                  type="number" 
+                                  value={item.precioUnitario} 
+                                  onChange={e => actualizarItemCargueForm(idx, 'precioUnitario', e.target.value)}
+                                  className="w-full bg-slate-900 border border-slate-800 rounded p-2 text-xs text-slate-200" 
+                                />
+                              </div>
+                              <div className="md:col-span-1 flex items-center justify-between md:justify-end gap-2">
+                                <span className="text-[10px] font-bold text-emerald-400 whitespace-nowrap" title="Total Salida">
+                                  Sal: {salidaCalc}
+                                </span>
+                                {cargueForm.items.length > 1 && (
+                                  <button onClick={() => eliminarItemCargueForm(idx)} className="text-red-400 hover:text-red-300 p-1.5" title="Eliminar fila">
+                                    <Trash2 className="w-4 h-4" />
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      <button onClick={registrarCargueDia} className="w-full bg-amber-600 hover:bg-amber-500 py-3 rounded-none text-sm font-bold text-white shadow-lg transition-colors">
+                        Generar Despacho Oficial
+                      </button>
+                    </div>
+
                   </div>
                 )}
 
@@ -990,7 +989,7 @@ export default function App() {
                   </div>
                 )}
 
-                {/* GASTOS DE RUTA (PURAMENTE INFORMATIVO, PIDE RUTA Y EMPLEADO, CON TOTALIZADOR Y FECHA) */}
+                {/* GASTOS DE RUTA */}
                 {pcSubTab === 'gastos' && (
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                     <div className="bg-slate-900 p-5 rounded-xl border border-slate-800 space-y-4">
@@ -1015,7 +1014,6 @@ export default function App() {
                           type="text" 
                           value={nuevoGasto.empleado} 
                           onChange={e => setNuevoGasto({ ...nuevoGasto, empleado: e.target.value })} 
-                          placeholder="Ej. José Arteta" 
                           className="w-full bg-slate-950 border border-slate-800 rounded p-2 text-xs text-slate-200" 
                         />
                       </div>
@@ -1038,7 +1036,6 @@ export default function App() {
                           type="number" 
                           value={nuevoGasto.valor} 
                           onChange={e => setNuevoGasto({ ...nuevoGasto, valor: e.target.value })} 
-                          placeholder="25000" 
                           className="w-full bg-slate-950 border border-slate-800 rounded p-2 text-xs text-slate-200" 
                         />
                       </div>
@@ -1048,7 +1045,6 @@ export default function App() {
                           type="text" 
                           value={nuevoGasto.concepto} 
                           onChange={e => setNuevoGasto({ ...nuevoGasto, concepto: e.target.value })} 
-                          placeholder="Ej. Tanqueo ruta norte" 
                           className="w-full bg-slate-950 border border-slate-800 rounded p-2 text-xs text-slate-200" 
                         />
                       </div>
@@ -1182,7 +1178,7 @@ export default function App() {
                   </div>
                 )}
 
-                {/* MÓDULO DE CONSULTA: CIERRES ENVIADOS POR REPARTIDORES CON SUMATORIA FINAL */}
+                {/* MÓDULO UNIFICADO DE CONSULTA DE CIERRES ENVIADOS */}
                 {pcSubTab === 'consultas' && (
                   <div className="bg-slate-900 p-6 rounded-xl border border-slate-800 space-y-6">
                     <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-slate-800 pb-4">
@@ -1318,7 +1314,7 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* 1. SELECCIONAR MUNICIPIO (Estrictamente los asignados a la ruta) */}
+                {/* 1. SELECCIONAR MUNICIPIO */}
                 <div>
                   <label className="text-xs text-slate-400 mb-1 block">1. Seleccionar Municipio (Asignado a tu Ruta)</label>
                   <select 
@@ -1408,7 +1404,7 @@ export default function App() {
 
                 <div className="border-t border-slate-800 pt-4 space-y-2">
                   <label className="text-xs text-slate-400 block">¿No fue posible realizar la visita?</label>
-                  <input type="text" placeholder="Motivo (ej. Local cerrado)" value={motivoNoVenta} onChange={e => setMotivoNoVenta(e.target.value)} className="w-full bg-slate-950 border border-slate-800 rounded p-2 text-xs text-slate-200" />
+                  <input type="text" value={motivoNoVenta} onChange={e => setMotivoNoVenta(e.target.value)} className="w-full bg-slate-950 border border-slate-800 rounded p-2 text-xs text-slate-200" />
                   <button onClick={registrarNoVenta} className="w-full bg-amber-600/30 text-amber-400 border border-amber-500/40 py-2 rounded-none text-xs font-semibold">
                     Registrar No Venta
                   </button>
@@ -1439,7 +1435,7 @@ export default function App() {
                 <div className="space-y-3">
                   <div>
                     <label className="text-xs text-slate-400 block mb-1">Nombre de la Ruta</label>
-                    <input type="text" value={nuevaRuta.nombre} onChange={e => setNuevaRuta({ ...nuevaRuta, nombre: e.target.value })} placeholder="Ruta Atlántico R1" className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-xs text-slate-200" />
+                    <input type="text" value={nuevaRuta.nombre} onChange={e => setNuevaRuta({ ...nuevaRuta, nombre: e.target.value })} className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-xs text-slate-200" />
                   </div>
                   <div className="grid grid-cols-2 gap-2">
                     <div>
@@ -1454,7 +1450,7 @@ export default function App() {
                   <div>
                     <label className="text-xs text-slate-400 block mb-1">Agregar Municipios</label>
                     <div className="flex gap-2">
-                      <input type="text" value={nuevaRuta.municipioInput} onChange={e => setNuevaRuta({ ...nuevaRuta, municipioInput: e.target.value })} placeholder="Ej. Sabanagrande" className="w-full bg-slate-950 border border-slate-800 rounded p-2 text-xs text-slate-200" />
+                      <input type="text" value={nuevaRuta.municipioInput} onChange={e => setNuevaRuta({ ...nuevaRuta, municipioInput: e.target.value })} className="w-full bg-slate-950 border border-slate-800 rounded p-2 text-xs text-slate-200" />
                       <button onClick={agregarMunicipioANuevaRuta} className="bg-amber-600 px-3 py-2 rounded-none text-xs font-bold text-white">Añadir</button>
                     </div>
                     <div className="flex flex-wrap gap-1 mt-2">
@@ -1465,7 +1461,7 @@ export default function App() {
                   </div>
                   <div>
                     <label className="text-xs text-slate-400 block mb-1">Enlace Google Maps</label>
-                    <input type="text" value={nuevaRuta.googleMaps} onChange={e => setNuevaRuta({ ...nuevaRuta, googleMaps: e.target.value })} placeholder="https://maps.google.com/?q=..." className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-xs text-slate-200" />
+                    <input type="text" value={nuevaRuta.googleMaps} onChange={e => setNuevaRuta({ ...nuevaRuta, googleMaps: e.target.value })} className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-xs text-slate-200" />
                   </div>
                 </div>
                 <button onClick={agregarRuta} className="w-full bg-amber-600 hover:bg-amber-500 py-3 rounded-none text-xs font-bold text-white shadow-lg">
@@ -1543,11 +1539,11 @@ export default function App() {
                   <div className="grid grid-cols-2 gap-2">
                     <div>
                       <label className="text-xs text-slate-400 block mb-1">Latitud</label>
-                      <input type="text" value={clienteEditando.lat} onChange={e => setClienteEditando({ ...clienteEditando, lat: e.target.value })} placeholder="10.7412" className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-xs text-slate-200" />
+                      <input type="text" value={clienteEditando.lat} onChange={e => setClienteEditando({ ...clienteEditando, lat: e.target.value })} className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-xs text-slate-200" />
                     </div>
                     <div>
                       <label className="text-xs text-slate-400 block mb-1">Longitud</label>
-                      <input type="text" value={clienteEditando.lng} onChange={e => setClienteEditando({ ...clienteEditando, lng: e.target.value })} placeholder="-74.7541" className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-xs text-slate-200" />
+                      <input type="text" value={clienteEditando.lng} onChange={e => setClienteEditando({ ...clienteEditando, lng: e.target.value })} className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-xs text-slate-200" />
                     </div>
                   </div>
                 </div>
