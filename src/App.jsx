@@ -19,7 +19,7 @@ export default function App() {
     }, 3200);
   };
 
-  // Control de Autenticación Módulo PC (Admin clave: elmer0585)
+  // Control de Autenticación Módulo PC 
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [usuarioActual, setUsuarioActual] = useState(null);
   const [loginEmail, setLoginEmail] = useState('');
