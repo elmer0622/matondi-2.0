@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { 
   Users, Truck, ShoppingCart, Database, FileSpreadsheet, 
-  Shield, Send, Plus, Package, UserCheck, Lock, BarChart3, RotateCcw, ClipboardList, Compass, X, History, Trash2, Edit3, Eye, FileText, Map, LogOut 
+  Shield, Send, Plus, Package, UserCheck, Lock, BarChart3, RotateCcw, ClipboardList, Compass, X, History, Trash2, Edit3, Eye, FileText, Map, LogOut, CheckCircle2 
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 
@@ -9,6 +9,16 @@ export default function App() {
   const [activeTab, setActiveTab] = useState('pc');
   const [pcSubTab, setPcSubTab] = useState('usuarios');
   
+  // Aviso compacto con el diseño de la aplicación
+  const [avisoProceso, setAvisoProceso] = useState(null);
+
+  const mostrarAviso = (mensaje) => {
+    setAvisoProceso(mensaje);
+    setTimeout(() => {
+      setAvisoProceso((prev) => (prev === mensaje ? null : prev));
+    }, 3200);
+  };
+
   // Control de Autenticación Módulo PC (Admin clave: elmer0585)
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [usuarioActual, setUsuarioActual] = useState(null);
@@ -61,11 +71,11 @@ export default function App() {
   ]);
   const [nuevoProd, setNuevoProd] = useState({ nombre: '', presentacion: '1000', precio: '' });
 
-  // Cargues Diarios / Despachos (Sin variable combustible)
+  // Cargues Diarios / Despachos
   const [carguesDiarios, setCarguesDiarios] = useState([]);
   const [cargueForm, setCargueForm] = useState({
-    repartidorId: 'USR-02',
-    rutaNombre: 'Ruta Atlántico R1',
+    repartidorId: '',
+    rutaNombre: '',
     dineroBase: '',
     dineroManana: '',
     dineroTarde: '',
@@ -74,12 +84,12 @@ export default function App() {
     ]
   });
 
-  // Ventas y Liquidaciones de Gastos de Ruta
+  // Ventas y Gastos de Ruta (sin información sugerida)
   const [ventas, setVentas] = useState([]);
   const [gastosRuta, setGastosRuta] = useState([]);
   const [nuevoGasto, setNuevoGasto] = useState({ 
-    rutaNombre: 'Ruta Atlántico R1', 
-    empleado: 'José Arteta Repartidor', 
+    rutaNombre: '', 
+    empleado: '', 
     tipo: 'COMBUSTIBLE', 
     valor: '', 
     concepto: '', 
@@ -107,7 +117,7 @@ export default function App() {
     let found = usuariosSistema.find(u => u.email.toLowerCase() === emailTrim);
     
     if (emailTrim === 'admin@matondi.com' && loginPass !== 'elmer0585') {
-      return alert('Contraseña de administrador incorrecta.');
+      return mostrarAviso('Contraseña de administrador incorrecta.');
     }
 
     if (!found) {
@@ -124,11 +134,12 @@ export default function App() {
       setUsuariosSistema([...usuariosSistema, found]);
     }
 
-    if (found.estado !== 'Activo') return alert('ACCESO DENEGADO: Cuenta desactivada.');
+    if (found.estado !== 'Activo') return mostrarAviso('ACCESO DENEGADO: Cuenta desactivada.');
 
     setUsuarioActual(found);
     setIsLoggedIn(true);
     setPcSubTab(found.rol === 'Administrador' ? 'usuarios' : 'cargueview');
+    mostrarAviso('Sesión iniciada correctamente.');
   };
 
   const handleMobileLogin = (e) => {
@@ -149,10 +160,11 @@ export default function App() {
       setUsuariosSistema([...usuariosSistema, found]);
     }
 
-    if (found.estado !== 'Activo') return alert('ACCESO DENEGADO: Cuenta desactivada.');
+    if (found.estado !== 'Activo') return mostrarAviso('ACCESO DENEGADO: Cuenta desactivada.');
 
     setMobileUser(found);
     setIsMobileLoggedIn(true);
+    mostrarAviso('Acceso móvil habilitado.');
   };
 
   const cerrarSesion = () => {
@@ -160,6 +172,7 @@ export default function App() {
     setUsuarioActual(null);
     setLoginEmail('');
     setLoginPass('');
+    mostrarAviso('Sesión cerrada.');
   };
 
   const cerrarSesionMovil = () => {
@@ -167,15 +180,17 @@ export default function App() {
     setMobileUser(null);
     setMobileEmail('');
     setMobilePass('');
+    mostrarAviso('Sesión móvil cerrada.');
   };
 
   const alternarEstadoUsuario = (idUsr) => {
-    if (idUsr === 'USR-01') return alert('No se puede desactivar al Administrador Principal.');
+    if (idUsr === 'USR-01') return mostrarAviso('No se puede desactivar al Administrador Principal.');
     setUsuariosSistema(usuariosSistema.map(u => u.id === idUsr ? { ...u, estado: u.estado === 'Activo' ? 'Inactivo' : 'Activo' } : u));
+    mostrarAviso('Estado de usuario actualizado.');
   };
 
   const agregarUsuarioSistema = () => {
-    if (!nuevoUsuario.nombre || !nuevoUsuario.email) return alert('Completa los campos obligatorios');
+    if (!nuevoUsuario.nombre || !nuevoUsuario.email) return mostrarAviso('Completa los campos obligatorios.');
     const usr = {
       id: `USR-0${usuariosSistema.length + 1}`,
       nombre: sanitizeStr(nuevoUsuario.nombre),
@@ -188,7 +203,7 @@ export default function App() {
     setUsuariosSistema([...usuariosSistema, usr]);
     setNuevoUsuario({ nombre: '', email: '', password: '', rol: 'Repartidor', vehiculo: '' });
     setModalAbierto(null);
-    alert('Usuario registrado con éxito');
+    mostrarAviso('Usuario registrado.');
   };
 
   const agregarMunicipioANuevaRuta = () => {
@@ -201,7 +216,7 @@ export default function App() {
   };
 
   const agregarRuta = () => {
-    if (!nuevaRuta.nombre || nuevaRuta.municipios.length === 0) return alert('Diligencia el nombre y al menos un municipio.');
+    if (!nuevaRuta.nombre || nuevaRuta.municipios.length === 0) return mostrarAviso('Indica nombre y al menos un municipio.');
     const rut = {
       id: `RUT-0${rutas.length + 1}`,
       nombre: sanitizeStr(nuevaRuta.nombre),
@@ -214,7 +229,7 @@ export default function App() {
     setRutas([...rutas, rut]);
     setNuevaRuta({ nombre: '', ciudad: 'Barranquilla', departamento: 'Atlántico', municipioInput: '', municipios: [], googleMaps: '' });
     setModalAbierto(null);
-    alert('Ruta creada con éxito');
+    mostrarAviso('Ruta creada.');
   };
 
   const guardarEdicionRuta = () => {
@@ -222,15 +237,16 @@ export default function App() {
     setRutas(rutas.map(r => r.id === rutaEditando.id ? rutaEditando : r));
     setModalAbierto(null);
     setRutaEditando(null);
-    alert('Ruta modificada con éxito');
+    mostrarAviso('Ruta actualizada.');
   };
 
   const cambiarEstadoRuta = (idRuta) => {
     setRutas(rutas.map(r => r.id === idRuta ? { ...r, estado: r.estado === 'Activa' ? 'Inactiva' : 'Activa' } : r));
+    mostrarAviso('Estado de ruta actualizado.');
   };
 
   const agregarCliente = () => {
-    if (!nuevoCliente.nombre || !nuevoCliente.direccion) return alert('Diligencia los campos obligatorios');
+    if (!nuevoCliente.nombre || !nuevoCliente.direccion) return mostrarAviso('Completa los campos obligatorios.');
     const cli = {
       id: `CLI-${Date.now()}`,
       nombre: sanitizeStr(nuevoCliente.nombre),
@@ -244,7 +260,7 @@ export default function App() {
     setClientes([...clientes, cli]);
     setNuevoCliente({ nombre: '', zona: 'R1', municipio: 'Sabanagrande', direccion: '', lat: '', lng: '' });
     setModalAbierto(null);
-    alert('Establecimiento registrado con éxito');
+    mostrarAviso('Establecimiento guardado.');
   };
 
   const guardarGeolocalizacionCliente = () => {
@@ -252,11 +268,11 @@ export default function App() {
     setClientes(clientes.map(c => c.id === clienteEditando.id ? clienteEditando : c));
     setModalAbierto(null);
     setClienteEditando(null);
-    alert('Coordenadas GPS guardadas con éxito');
+    mostrarAviso('Coordenadas GPS guardadas.');
   };
 
   const agregarProducto = () => {
-    if (!nuevoProd.nombre || !nuevoProd.precio) return alert('Completa los datos del producto');
+    if (!nuevoProd.nombre || !nuevoProd.precio) return mostrarAviso('Completa los datos del producto.');
     const prod = {
       id: `PROD-0${productos.length + 1}`,
       nombre: sanitizeStr(nuevoProd.nombre),
@@ -266,7 +282,7 @@ export default function App() {
     setProductos([...productos, prod]);
     setNuevoProd({ nombre: '', presentacion: '1000', precio: '' });
     setModalAbierto(null);
-    alert('Producto agregado al catálogo con éxito');
+    mostrarAviso('Producto agregado.');
   };
 
   const guardarEdicionProducto = () => {
@@ -274,7 +290,7 @@ export default function App() {
     setProductos(productos.map(p => p.id === productoEditando.id ? productoEditando : p));
     setModalAbierto(null);
     setProductoEditando(null);
-    alert('Producto actualizado con éxito');
+    mostrarAviso('Producto actualizado.');
   };
 
   const agregarItemCargueForm = () => {
@@ -308,12 +324,12 @@ export default function App() {
 
   const registrarCargueDia = () => {
     const rep = usuariosSistema.find(u => u.id === cargueForm.repartidorId);
-    if (!rep) return alert('Selecciona un repartidor válido');
+    if (!rep) return mostrarAviso('Selecciona un responsable.');
 
     const rutaObj = rutas.find(r => r.nombre === cargueForm.rutaNombre);
-    if (!rutaObj) return alert('Selecciona una ruta válida');
+    if (!rutaObj) return mostrarAviso('Selecciona una ruta.');
 
-    if (cargueForm.items.length === 0) return alert('Agrega al menos un producto al despacho.');
+    if (cargueForm.items.length === 0) return mostrarAviso('Agrega al menos un producto.');
 
     const nuevoCargueRegistro = {
       id: `CARG-${Date.now()}`,
@@ -349,8 +365,8 @@ export default function App() {
     setCarguesDiarios([...carguesDiarios, nuevoCargueRegistro]);
     
     setCargueForm({
-      repartidorId: usuariosSistema.find(u => u.rol === 'Repartidor')?.id || usuariosSistema[0].id,
-      rutaNombre: rutas.find(r => r.estado === 'Activa')?.nombre || '',
+      repartidorId: '',
+      rutaNombre: '',
       dineroBase: '',
       dineroManana: '',
       dineroTarde: '',
@@ -359,12 +375,12 @@ export default function App() {
       ]
     });
 
-    alert('¡Despacho de ruta asignado con éxito! Todos los campos han quedado en blanco para un nuevo registro.');
+    mostrarAviso('Despacho registrado y formulario limpiado.');
   };
 
   const registrarGastoRuta = () => {
-    if (!nuevoGasto.valor || !nuevoGasto.concepto || !nuevoGasto.empleado || !nuevoGasto.rutaNombre) {
-      return alert('Diligencia la ruta, el vendedor/empleado, el valor y el concepto del gasto');
+    if (!nuevoGasto.rutaNombre || !nuevoGasto.empleado || !nuevoGasto.valor || !nuevoGasto.concepto) {
+      return mostrarAviso('Completa ruta, vendedor, valor y concepto.');
     }
     const gasto = {
       id: `GAST-${Date.now()}`,
@@ -378,36 +394,32 @@ export default function App() {
     };
     setGastosRuta([...gastosRuta, gasto]);
     setNuevoGasto({ 
-      rutaNombre: rutas.find(r => r.estado === 'Activa')?.nombre || '', 
-      empleado: usuariosSistema.find(u => u.rol === 'Repartidor')?.nombre || '', 
+      rutaNombre: '', 
+      empleado: '', 
       tipo: 'COMBUSTIBLE', 
       valor: '', 
       concepto: '', 
       metodo: 'EFECTIVO' 
     });
-    alert('Gasto de ruta registrado y guardado en registros con éxito');
+    mostrarAviso('Gasto guardado en registros.');
   };
 
   const registrarVenta = () => {
-    if (!municipioSel) return alert('Selecciona un municipio');
-    if (!clienteSel) return alert('Selecciona un establecimiento');
-    if (!prodSel) return alert('Selecciona un producto');
+    if (!municipioSel) return mostrarAviso('Selecciona un municipio.');
+    if (!clienteSel) return mostrarAviso('Selecciona un establecimiento.');
+    if (!prodSel) return mostrarAviso('Selecciona un producto.');
 
     const cli = clientes.find(c => c.id === clienteSel);
     const prod = productos.find(p => p.id === prodSel);
     const repId = mobileUser ? mobileUser.id : 'USR-02';
 
     const cargueActivo = carguesDiarios.find(c => c.repartidorId === repId || c.repartidorNombre.toLowerCase() === mobileUser?.nombre.toLowerCase());
-    if (!cargueActivo) return alert('No tienes un cargue de ruta asignado para hoy.');
+    if (!cargueActivo) return mostrarAviso('No tienes un cargue asignado hoy.');
 
     const itemCargue = cargueActivo.items.find(i => i.prodId === prodSel);
-    if (!itemCargue || itemCargue.cantidadActual < cantVendida) return alert('Inventario insuficiente en tu vehículo.');
+    if (!itemCargue || itemCargue.cantidadActual < cantVendida) return mostrarAviso('Inventario insuficiente.');
 
     const stockRestante = itemCargue.cantidadActual - Number(cantVendida);
-    if (stockRestante === 0) {
-      alert(`⚠️ AVISO DE STOCK: Se ha terminado el stock de ${itemCargue.prodNombre} en el vehículo.`);
-    }
-
     const precioVenta = itemCargue.precioUnitario || prod.precio;
     const nuevaVenta = {
       id: `VEN-${Date.now()}`,
@@ -447,19 +459,24 @@ export default function App() {
     setNuevaDeuda(0);
     setCambiosItem(0);
     setMuestrasItem(0);
-    alert('Venta registrada correctamente');
+
+    if (stockRestante === 0) {
+      mostrarAviso(`Venta registrada. Sin stock de ${itemCargue.prodNombre}.`);
+    } else {
+      mostrarAviso('Venta registrada correctamente.');
+    }
   };
 
   const registrarNoVenta = () => {
-    if (!clienteSel || !motivoNoVenta) return alert('Selecciona establecimiento y motivo');
+    if (!clienteSel || !motivoNoVenta) return mostrarAviso('Selecciona establecimiento y motivo.');
     setClientes(clientes.map(c => c.id === clienteSel ? { ...c, estado: 'Visitado (No Venta)', motivo: sanitizeStr(motivoNoVenta) } : c));
     setMotivoNoVenta('');
-    alert('Visita sin venta registrada');
+    mostrarAviso('Visita sin venta registrada.');
   };
 
   const enviarCierreMovil = () => {
     const ventasMovil = ventas.filter(v => v.vendedorId === mobileUser?.id);
-    if (ventasMovil.length === 0) return alert('No tienes ventas registradas para enviar.');
+    if (ventasMovil.length === 0) return mostrarAviso('No tienes ventas para enviar.');
 
     const reporteMovil = {
       idEnvio: `ENVIO-${Date.now()}`,
@@ -471,11 +488,11 @@ export default function App() {
     };
 
     setCierresEnviadosMovil([...cierresEnviadosMovil, reporteMovil]);
-    alert('¡Cierre de ruta enviado al Administrador con éxito!');
+    mostrarAviso('Cierre enviado al administrador.');
   };
 
   const ejecutarCierreGeneral = () => {
-    if (ventas.length === 0 && carguesDiarios.length === 0) return alert('No hay actividad activa para cerrar.');
+    if (ventas.length === 0 && carguesDiarios.length === 0) return mostrarAviso('No hay actividad activa para cerrar.');
     
     const resumenCierre = {
       idCierre: `CIERRE-GRAL-${new Date().toISOString().slice(0,10)}`,
@@ -491,7 +508,7 @@ export default function App() {
     setCarguesDiarios([]);
     setGastosRuta([]);
 
-    alert('¡Cierre General ejecutado con éxito! Inventario en ruta en blanco y liquidaciones archivadas.');
+    mostrarAviso('Cierre general ejecutado.');
   };
 
   const exportarExcelReporte = () => {
@@ -500,6 +517,7 @@ export default function App() {
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(gastosRuta), 'Gastos Ruta');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(cierresHistoricos), 'Historial Cierres');
     XLSX.writeFile(wb, `Matondi_Liquidacion_Ruta_${new Date().toISOString().slice(0,10)}.xlsx`);
+    mostrarAviso('Reporte Excel exportado.');
   };
 
   const totalDineroRecaudadoGral = ventas.reduce((acc, v) => acc + v.total, 0);
@@ -537,6 +555,17 @@ export default function App() {
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 font-sans p-4 relative">
       
+      {/* AVISO COMPACTO DE PROCESOS CON ESTILO Y COLORES DE LA APLICACIÓN */}
+      {avisoProceso && (
+        <div className="fixed top-4 right-4 z-50 bg-slate-900 border border-amber-500/50 text-amber-300 px-3.5 py-2 shadow-2xl flex items-center gap-2 text-xs font-semibold max-w-xs">
+          <CheckCircle2 className="w-4 h-4 text-amber-400 shrink-0" />
+          <span className="truncate">{avisoProceso}</span>
+          <button onClick={() => setAvisoProceso(null)} className="text-slate-400 hover:text-slate-200 ml-1">
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
       {/* ENCABEZADO GENERAL FUSIONADO */}
       <header className="max-w-7xl mx-auto flex flex-col lg:flex-row justify-between items-center bg-slate-900 border border-amber-900/40 p-4 rounded-xl mb-6 shadow-2xl relative gap-4">
         
@@ -768,11 +797,10 @@ export default function App() {
                   </div>
                 )}
 
-                {/* CARGUE DESPACHO RUTA: POSICIONES INVERTIDAS */}
+                {/* CARGUE DESPACHO RUTA */}
                 {pcSubTab === 'cargueview' && (
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                     
-                    {/* LADO CONTRARIO (IZQUIERDA - COMPACTO EN LETRA PEQUEÑA) */}
                     <div className="md:col-span-1 bg-slate-900 p-4 rounded-xl border border-slate-800 space-y-3">
                       <h3 className="text-xs font-bold text-amber-400 uppercase tracking-wider border-b border-slate-800 pb-2">
                         Despachos Registrados en Ruta
@@ -815,7 +843,6 @@ export default function App() {
                       </div>
                     </div>
 
-                    {/* LADO DERECHO (AMPLIO PARA DIGITAR CÓMODAMENTE) */}
                     <div className="md:col-span-2 bg-slate-900 p-6 rounded-xl border border-slate-800 space-y-5">
                       <div className="flex justify-between items-center border-b border-slate-800 pb-3">
                         <h3 className="text-base font-bold text-amber-400 flex items-center gap-2">
@@ -836,6 +863,7 @@ export default function App() {
                             onChange={e => setCargueForm({ ...cargueForm, repartidorId: e.target.value })} 
                             className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-sm text-slate-200"
                           >
+                            <option value="">-- Seleccionar --</option>
                             {usuariosSistema.filter(u => u.estado === 'Activo').map(r => (
                               <option key={r.id} value={r.id}>{r.nombre} ({r.rol})</option>
                             ))}
@@ -848,6 +876,7 @@ export default function App() {
                             onChange={e => setCargueForm({ ...cargueForm, rutaNombre: e.target.value })}
                             className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-sm text-slate-200"
                           >
+                            <option value="">-- Seleccionar --</option>
                             {rutas.filter(r => r.estado === 'Activa').map(rt => (
                               <option key={rt.id} value={rt.nombre}>{rt.nombre}</option>
                             ))}
@@ -961,7 +990,7 @@ export default function App() {
                   </div>
                 )}
 
-                {/* MÓDULO DE INVENTARIO DE DESPACHOS: QUIEN HIZO EL DESPACHO, VALOR LIQUIDADO POR PRODUCTO Y LIQUIDACIÓN TOTAL */}
+                {/* MÓDULO DE INVENTARIO DE DESPACHOS */}
                 {pcSubTab === 'inventariodespachado' && (
                   <div className="space-y-4">
                     <h3 className="text-sm font-bold text-amber-400">Módulo de Inventario de Despachos y Liquidación</h3>
@@ -1010,7 +1039,7 @@ export default function App() {
                   </div>
                 )}
 
-                {/* GASTOS DE RUTA: LISTADO DE VENDEDORES PARA ELEGIR */}
+                {/* GASTOS DE RUTA: SIN INFORMACIÓN SUGERIDA */}
                 {pcSubTab === 'gastos' && (
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                     <div className="bg-slate-900 p-5 rounded-xl border border-slate-800 space-y-4">
@@ -1024,6 +1053,7 @@ export default function App() {
                           onChange={e => setNuevoGasto({ ...nuevoGasto, rutaNombre: e.target.value })} 
                           className="w-full bg-slate-950 border border-slate-800 rounded p-2 text-xs text-slate-200"
                         >
+                          <option value="">-- Seleccionar Ruta --</option>
                           {rutas.filter(r => r.estado === 'Activa').map(rt => (
                             <option key={rt.id} value={rt.nombre}>{rt.nombre}</option>
                           ))}
@@ -1061,7 +1091,6 @@ export default function App() {
                           type="number" 
                           value={nuevoGasto.valor} 
                           onChange={e => setNuevoGasto({ ...nuevoGasto, valor: e.target.value })} 
-                          placeholder="25000" 
                           className="w-full bg-slate-950 border border-slate-800 rounded p-2 text-xs text-slate-200" 
                         />
                       </div>
@@ -1071,7 +1100,6 @@ export default function App() {
                           type="text" 
                           value={nuevoGasto.concepto} 
                           onChange={e => setNuevoGasto({ ...nuevoGasto, concepto: e.target.value })} 
-                          placeholder="Ej. Tanqueo ruta norte" 
                           className="w-full bg-slate-950 border border-slate-800 rounded p-2 text-xs text-slate-200" 
                         />
                       </div>
@@ -1341,7 +1369,6 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* 1. SELECCIONAR MUNICIPIO */}
                 <div>
                   <label className="text-xs text-slate-400 mb-1 block">1. Seleccionar Municipio (Asignado a tu Ruta)</label>
                   <select 
@@ -1359,7 +1386,6 @@ export default function App() {
                   </select>
                 </div>
 
-                {/* 2. SELECCIONAR ESTABLECIMIENTO */}
                 <div>
                   <label className="text-xs text-slate-400 mb-1 block">2. Seleccionar Establecimiento</label>
                   <select 
