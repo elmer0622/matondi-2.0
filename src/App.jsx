@@ -19,7 +19,7 @@ export default function App() {
     }, 3200);
   };
 
-  // Control de Autenticación Módulo PC 
+  // Control de Autenticación Módulo PC (Admin clave: elmer0585)
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [usuarioActual, setUsuarioActual] = useState(null);
   const [loginEmail, setLoginEmail] = useState('');
@@ -52,7 +52,7 @@ export default function App() {
   ]);
   const [nuevaRuta, setNuevaRuta] = useState({ nombre: '', ciudad: 'Barranquilla', departamento: 'Atlántico', municipioInput: '', municipios: [], googleMaps: '' });
 
-  // Base de datos de Clientes
+  // Base de datos de Clientes y variable externa para filtrar por municipio
   const [clientes, setClientes] = useState([
     { id: 'CLI-01', nombre: 'Tienda y Granero San Martín', municipio: 'Sabanagrande', zona: 'R1', direccion: 'Principal', lat: '', lng: '', estado: 'Pendiente' },
     { id: 'CLI-02', nombre: 'Tienda la ventanita', municipio: 'Sabanagrande', zona: 'R1', direccion: 'Cll 12 Kr 3', lat: '', lng: '', estado: 'Pendiente' },
@@ -60,6 +60,7 @@ export default function App() {
     { id: 'CLI-04', nombre: 'Tienda El económico', municipio: 'Palmar de Varela', zona: 'R1', direccion: 'Principal', lat: '', lng: '', estado: 'Pendiente' },
     { id: 'CLI-05', nombre: 'Tienda las palmeras de la 42', municipio: 'Barranquilla', zona: 'R3', direccion: 'Calle 42 #7', lat: '', lng: '', estado: 'Pendiente' }
   ]);
+  const [filtroMunicipioCliente, setFiltroMunicipioCliente] = useState('');
   const [nuevoCliente, setNuevoCliente] = useState({ nombre: '', zona: 'R1', municipio: 'Sabanagrande', direccion: '', lat: '', lng: '' });
 
   // Catálogo de Productos Oficiales (Bebidas)
@@ -84,7 +85,7 @@ export default function App() {
     ]
   });
 
-  // Ventas y Gastos de Ruta (sin información sugerida)
+  // Ventas y Gastos de Ruta
   const [ventas, setVentas] = useState([]);
   const [gastosRuta, setGastosRuta] = useState([]);
   const [nuevoGasto, setNuevoGasto] = useState({ 
@@ -261,6 +262,20 @@ export default function App() {
     setNuevoCliente({ nombre: '', zona: 'R1', municipio: 'Sabanagrande', direccion: '', lat: '', lng: '' });
     setModalAbierto(null);
     mostrarAviso('Establecimiento guardado.');
+  };
+
+  const guardarEdicionCliente = () => {
+    if (!clienteEditando) return;
+    setClientes(clientes.map(c => c.id === clienteEditando.id ? {
+      ...clienteEditando,
+      nombre: sanitizeStr(clienteEditando.nombre),
+      zona: sanitizeStr(clienteEditando.zona),
+      municipio: sanitizeStr(clienteEditando.municipio),
+      direccion: sanitizeStr(clienteEditando.direccion)
+    } : c));
+    setModalAbierto(null);
+    setClienteEditando(null);
+    mostrarAviso('Establecimiento actualizado.');
   };
 
   const guardarGeolocalizacionCliente = () => {
@@ -551,6 +566,12 @@ export default function App() {
 
   const rutaSeleccionadaEnCargue = rutas.find(r => r.nombre === cargueForm.rutaNombre);
   const vendedoresDisponibles = usuariosSistema.filter(u => u.estado === 'Activo' && u.rol === 'Repartidor');
+
+  // Lista de municipios únicos y clientes filtrados fuera del cuadro
+  const municipiosDisponiblesClientes = Array.from(new Set(clientes.map(c => c.municipio).filter(Boolean)));
+  const clientesFiltradosTabla = filtroMunicipioCliente
+    ? clientes.filter(c => c.municipio.toLowerCase() === filtroMunicipioCliente.toLowerCase())
+    : clientes;
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 font-sans p-4 relative">
@@ -1039,7 +1060,7 @@ export default function App() {
                   </div>
                 )}
 
-                {/* GASTOS DE RUTA: SIN INFORMACIÓN SUGERIDA */}
+                {/* GASTOS DE RUTA */}
                 {pcSubTab === 'gastos' && (
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                     <div className="bg-slate-900 p-5 rounded-xl border border-slate-800 space-y-4">
@@ -1182,15 +1203,39 @@ export default function App() {
                   </div>
                 )}
 
-                {/* BASE CLIENTES & GPS */}
+                {/* BASE CLIENTES & GPS: FILTRO FUERA DEL CUADRO, EDITABLE Y AGREGABLE */}
                 {pcSubTab === 'clientes' && (
                   <div className="space-y-4">
-                    <div className="flex justify-between items-center">
+                    <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-3">
                       <h3 className="text-sm font-bold text-amber-400">Base de Datos de Establecimientos Oficiales con Opción GPS</h3>
                       <button onClick={() => setModalAbierto('cliente')} className="bg-amber-600 hover:bg-amber-500 px-4 py-2 rounded-none text-xs font-bold flex items-center gap-2">
                         <Plus className="w-4 h-4" /> Nuevo Establecimiento
                       </button>
                     </div>
+
+                    {/* VARIABLE EXTERNA FUERA DEL CUADRO PARA ELEGIR MUNICIPIO A FILTRAR */}
+                    <div className="bg-slate-900 p-4 rounded-none border border-slate-800 flex flex-col sm:flex-row items-start sm:items-center gap-3">
+                      <label className="text-xs font-bold text-amber-300 whitespace-nowrap">Filtrar por Municipio:</label>
+                      <select
+                        value={filtroMunicipioCliente}
+                        onChange={e => setFiltroMunicipioCliente(e.target.value)}
+                        className="w-full sm:w-64 bg-slate-950 border border-slate-800 rounded p-2 text-xs text-slate-200"
+                      >
+                        <option value="">Todos los Municipios</option>
+                        {municipiosDisponiblesClientes.map((mun, idx) => (
+                          <option key={idx} value={mun}>{mun}</option>
+                        ))}
+                      </select>
+                      {filtroMunicipioCliente && (
+                        <button
+                          onClick={() => setFiltroMunicipioCliente('')}
+                          className="text-[11px] bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-1.5 rounded-none border border-slate-700"
+                        >
+                          Limpiar Filtro
+                        </button>
+                      )}
+                    </div>
+
                     <div className="bg-slate-900 p-5 rounded-xl border border-slate-800">
                       <div className="overflow-x-auto max-h-[60vh]">
                         <table className="w-full text-left text-xs text-slate-300">
@@ -1200,32 +1245,44 @@ export default function App() {
                               <th className="p-3">Municipio</th>
                               <th className="p-3">Dirección</th>
                               <th className="p-3">Coordenadas GPS</th>
-                              <th className="p-3">Acción</th>
+                              <th className="p-3">Acciones</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-slate-800">
-                            {clientes.map(c => (
-                              <tr key={c.id}>
-                                <td className="p-3 font-medium">{c.nombre}</td>
-                                <td className="p-3 text-amber-300 font-semibold">{c.municipio}</td>
-                                <td className="p-3 text-slate-400">{c.direccion}</td>
-                                <td className="p-3">
-                                  {c.lat && c.lng ? (
-                                    <span className="text-emerald-400 text-[10px]">Lat: {c.lat}, Lng: {c.lng}</span>
-                                  ) : (
-                                    <span className="text-amber-500/80 text-[10px]">Sin GPS Asignado</span>
-                                  )}
-                                </td>
-                                <td className="p-3">
-                                  <button 
-                                    onClick={() => { setClienteEditando(c); setModalAbierto('geoCliente'); }}
-                                    className="bg-sky-600/20 text-sky-400 px-2.5 py-1 rounded-none text-[10px] font-bold border border-sky-500/30 flex items-center gap-1"
-                                  >
-                                     Asignar GPS
-                                  </button>
-                                </td>
+                            {clientesFiltradosTabla.length === 0 ? (
+                              <tr>
+                                <td colSpan="5" className="p-6 text-center text-slate-500">No hay establecimientos para el municipio seleccionado.</td>
                               </tr>
-                            ))}
+                            ) : (
+                              clientesFiltradosTabla.map(c => (
+                                <tr key={c.id}>
+                                  <td className="p-3 font-medium">{c.nombre}</td>
+                                  <td className="p-3 text-amber-300 font-semibold">{c.municipio}</td>
+                                  <td className="p-3 text-slate-400">{c.direccion}</td>
+                                  <td className="p-3">
+                                    {c.lat && c.lng ? (
+                                      <span className="text-emerald-400 text-[10px]">Lat: {c.lat}, Lng: {c.lng}</span>
+                                    ) : (
+                                      <span className="text-amber-500/80 text-[10px]">Sin GPS Asignado</span>
+                                    )}
+                                  </td>
+                                  <td className="p-3 flex items-center gap-2">
+                                    <button 
+                                      onClick={() => { setClienteEditando(c); setModalAbierto('editarCliente'); }}
+                                      className="bg-amber-600/20 text-amber-400 hover:bg-amber-600/30 px-2.5 py-1 rounded-none text-[10px] font-bold border border-amber-500/30 flex items-center gap-1"
+                                    >
+                                      <Edit3 className="w-3 h-3" /> Editar
+                                    </button>
+                                    <button 
+                                      onClick={() => { setClienteEditando(c); setModalAbierto('geoCliente'); }}
+                                      className="bg-sky-600/20 text-sky-400 hover:bg-sky-600/30 px-2.5 py-1 rounded-none text-[10px] font-bold border border-sky-500/30 flex items-center gap-1"
+                                    >
+                                       Asignar GPS
+                                    </button>
+                                  </td>
+                                </tr>
+                              ))
+                            )}
                           </tbody>
                         </table>
                       </div>
@@ -1575,6 +1632,38 @@ export default function App() {
                 </div>
                 <button onClick={guardarEdicionProducto} className="w-full bg-amber-600 hover:bg-amber-500 py-3 rounded-none text-xs font-bold text-white shadow-lg">
                   Guardar Cambios de Producto
+                </button>
+              </div>
+            )}
+
+            {/* MODAL: EDITAR ESTABLECIMIENTO */}
+            {modalAbierto === 'editarCliente' && clienteEditando && (
+              <div className="space-y-4">
+                <h3 className="text-md font-bold text-amber-400 flex items-center gap-2">
+                  <Edit3 className="w-5 h-5" /> Editar Establecimiento
+                </h3>
+                <div className="space-y-3">
+                  <div>
+                    <label className="text-xs text-slate-400 block mb-1">Nombre del Establecimiento</label>
+                    <input type="text" value={clienteEditando.nombre} onChange={e => setClienteEditando({ ...clienteEditando, nombre: e.target.value })} className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-xs text-slate-200" />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="text-xs text-slate-400 block mb-1">Zona / Ruta</label>
+                      <input type="text" value={clienteEditando.zona} onChange={e => setClienteEditando({ ...clienteEditando, zona: e.target.value })} className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-xs text-slate-200" />
+                    </div>
+                    <div>
+                      <label className="text-xs text-slate-400 block mb-1">Municipio</label>
+                      <input type="text" value={clienteEditando.municipio} onChange={e => setClienteEditando({ ...clienteEditando, municipio: e.target.value })} className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-xs text-slate-200" />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="text-xs text-slate-400 block mb-1">Dirección / Referencia</label>
+                    <input type="text" value={clienteEditando.direccion} onChange={e => setClienteEditando({ ...clienteEditando, direccion: e.target.value })} className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-xs text-slate-200" />
+                  </div>
+                </div>
+                <button onClick={guardarEdicionCliente} className="w-full bg-amber-600 hover:bg-amber-500 py-3 rounded-none text-xs font-bold text-white shadow-lg">
+                  Guardar Cambios de Establecimiento
                 </button>
               </div>
             )}
